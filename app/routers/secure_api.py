@@ -6,6 +6,10 @@ from typing import Optional
 from datetime import datetime
 from app.core.dependencies import get_current_user
 from app.core.access_control import RBACManager, Permissions
+from app.core.database import get_db
+from app.models.models import Post as PostModel, User as UserModel
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, func
 from app.schemas.user import UserPayload, PostCreate, PostResponse, ErrorResponse
 
 router = APIRouter(prefix="/api/v1/posts", tags=["Secure Posts"])
@@ -46,7 +50,8 @@ router = APIRouter(prefix="/api/v1/posts", tags=["Secure Posts"])
 )
 async def create_post(
     post_data: PostCreate,
-    user: UserPayload = Depends(get_current_user)
+    user: UserPayload = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
 ) -> dict:
     """
     Create new post with validation.
@@ -66,16 +71,59 @@ async def create_post(
     
     # Data is automatically validated by Pydantic
     # If invalid, FastAPI returns 422 Unprocessable Entity
-    
+
+    # Prevent duplicate posts by same user and title (case-insensitive)
+    norm_title = post_data.title.strip().lower()
+    stmt = select(PostModel).where(
+        PostModel.user_id == user.user_id,
+        func.lower(PostModel.title) == norm_title
+    )
+    existing = await db.execute(stmt)
+    if existing.scalars().first():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Duplicate post: a post with the same title already exists"
+        )
+
+    # Ensure the author exists in the database (create a minimal user if missing)
+    db_user = await db.get(UserModel, user.user_id)
+    if not db_user:
+        # Create a minimal user record to satisfy FK constraints
+        # Use a default password hash so the field is not null
+        from app.core.security import PasswordHandler
+
+        db_user = UserModel(
+            id=user.user_id,
+            username=user.username or f'user_{user.user_id}',
+            email=f"{user.username or 'user'}@example.com",
+            password_hash=PasswordHandler.hash_password("Password123"),
+            role=user.role or "user"
+        )
+        db.add(db_user)
+        await db.flush()
+
+    # Convert tags list to comma-separated string for storage
+    tags_str = ",".join(post_data.tags) if post_data.tags else None
+
+    new_post = PostModel(
+        title=post_data.title,
+        content=post_data.content,
+        tags=tags_str,
+        user_id=user.user_id
+    )
+
+    db.add(new_post)
+    await db.flush()  # ensure new_post.id is populated
+
     return {
         "status": "success",
-        "post_id": 123,
-        "title": post_data.title,
-        "author_id": user.user_id,
+        "post_id": int(new_post.id),
+        "title": new_post.title,
+        "author_id": int(new_post.user_id),
         "author_name": user.username,
         "tags_count": len(post_data.tags),
-        "created_at": datetime.now().isoformat(),
-        "message": "Post created successfully with full validation"
+        "created_at": new_post.created_at.isoformat() if getattr(new_post, 'created_at', None) else datetime.now().isoformat(),
+        "message": "Post created and persisted successfully"
     }
 
 

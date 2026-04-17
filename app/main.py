@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from app.core.config import settings
 from app.routers import auth, rbac, secure_api
+from app.core.database import init_db
 
 # Create FastAPI app
 app = FastAPI(
@@ -31,6 +32,16 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(rbac.router)
 app.include_router(secure_api.router)
+
+
+@app.on_event("startup")
+async def on_startup():
+    """Ensure DB tables are created on startup (development convenience)."""
+    try:
+        await init_db()
+    except Exception:
+        # Fail silently here; DB may already exist or migrations used instead
+        pass
 
 
 @app.get("/", tags=["Health Check"])
