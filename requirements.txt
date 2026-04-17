@@ -1,0 +1,36 @@
+# Advanced Security Patterns Learning Project
+# This project demonstrates:
+# 1. JWT Authentication with Refresh Tokens
+# 2. RBAC/ACL Authorization
+# 3. Secure APIs with validation, rate limiting & error handling
+
+# Core FastAPI
+fastapi==0.109.0
+uvicorn[standard]==0.27.0
+python-multipart==0.0.6
+
+# Security
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+pyjwt==2.8.0
+asyncpg==0.29.0
+bcrypt==4.0.1
+
+# Validation & Settings
+pydantic==2.5.3
+pydantic-settings==2.1.0
+email-validator==2.1.0
+
+# Database
+sqlalchemy==2.0.23
+alembic==1.13.1
+aiosqlite==0.19.0
+psycopg2-binary==2.9.9
+PyMySQL==1.1.0
+aiomysql==0.2.0
+
+# Rate Limiting
+slowapi==0.1.9
+
+# Environment variables
+python-dotenv==1.0.0
